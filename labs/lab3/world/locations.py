@@ -1,3 +1,8 @@
+from ..tactic.tactics import BalancedTactic
+from ..enemy.legendary_enemy import LegendaryEnemy
+from ..enemy.windfury_enemy import WindfuryEnemy
+from ..enemy.armored_enemy import ArmoredEnemy
+from ..enemy.haunted_weapon import HauntedWeapon
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -32,8 +37,11 @@ class Location(ABC):
     def _loot_table(self):
         pass
 
-    def explore(self, hero, seed=None):
+    def explore(self, hero, seed=None, tactic=None):
         dice = Dice()
+
+        if tactic is None:
+            tactic = BalancedTactic()
 
         if seed is not None:
             dice.reseed(seed)
@@ -41,13 +49,24 @@ class Location(ABC):
         hero.restore_health()
         enemy = self._create_enemy()
 
+        if Dice().chance(0.2):
+            enemy = self._make_elite(enemy)
+
         events = []
         round_number = 0
 
         while hero.is_alive() and enemy.is_alive():
             round_number += 1
+            action = tactic.choose_action(round_number, hero, enemy)
 
-            damage = hero.roll_damage()
+            if action.attack_multiplier > 1:
+                events.append("Герой использует мощный удар!")
+            elif action.attack_multiplier < 1:
+                events.append("Герой принимает защитную стойку!")
+
+            damage = max(1, int(
+                hero.roll_damage() * action.attack_multiplier + 0.5
+            ))
             dealt = enemy.receive_hit(damage)
 
             events.append(
@@ -57,7 +76,9 @@ class Location(ABC):
             )
 
             if enemy.is_alive():
-                damage = enemy.roll_damage()
+                damage = max(1, int(
+                    enemy.roll_damage() * action.incoming_multiplier + 0.5
+                ))
                 dealt = hero.receive_hit(damage)
 
                 events.append(
@@ -103,6 +124,26 @@ class Location(ABC):
             loot
         )
 
+    
+    def _make_elite(self, enemy):
+        dice = Dice()
+        both = dice.chance(0.25)
+
+        if dice.chance(0.5):
+            enemy = LegendaryEnemy(enemy)
+            if both:
+                enemy = WindfuryEnemy(enemy)
+        else:
+            enemy = WindfuryEnemy(enemy)
+            if both:
+                enemy = LegendaryEnemy(enemy)
+
+        if dice.chance(0.3):
+            enemy = ArmoredEnemy(enemy)
+
+        return enemy
+
+
 
 class Forest(Location):
     def __init__(self, catalog=None):
@@ -138,4 +179,21 @@ class DragonLair(Location):
     @property
     def _loot_table(self):
         return ("dawn-blade", "dragonscale-armor")
+
+
+class HauntedManor(Location):
+    def __init__(self, catalog):
+        super().__init__("Проклятый особняк", catalog)
+
+    def _create_enemy(self):
+        code = Dice().pick(
+            ("iron-sword", "knight-blade")
+        )
+
+        weapon = self._catalog.create(code)
+        return HauntedWeapon(weapon)
+
+    @property
+    def _loot_table(self):
+        return ("iron-sword", "knight-blade")
 

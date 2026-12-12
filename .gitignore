@@ -18,3 +18,4 @@ Thumbs.db
 .vs/
 __pycache__/
 *.pyc
+saves/

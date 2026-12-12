@@ -1,3 +1,9 @@
+from ..defense.damage import Damage
+from ..defense.handlers import (
+    ArmorHandler,
+    BarrierHandler,
+    EvasionHandler
+)
 from ..item.sword import Sword
 from ..item.staff import Staff
 from ..item.armor import Armor
@@ -12,14 +18,27 @@ class Hero:
         self._armor = builder.armor
         self._level = builder.level
         self._gold = builder.gold
-        self._inventory = []
-        self._experience = 0
+        self._experience = builder.experience
+        self._inventory = list(builder.inventory)
+        self._achievements = list(builder.achievements)
 
         self._max_health = (
             self._hero_class.base_health
             + (self._level - 1) * 15
         )
         self._health = self._max_health
+        self._defense_chain = self._build_defense()
+
+    def unlock(self, achievement):
+        if achievement in self._achievements:
+            return False
+
+        self._achievements.append(achievement)
+        return True
+
+    @property
+    def achievements(self):
+        return tuple(self._achievements)
 
     class Builder:
         def __init__(self):
@@ -29,6 +48,9 @@ class Hero:
             self.armor = None
             self.level = 1
             self.gold = 50
+            self.experience = 0
+            self.inventory = []
+            self.achievements = []
 
         def set_name(self, name):
             self.name = name
@@ -47,8 +69,28 @@ class Hero:
             self.level = level
             return self
 
+        def set_weapon(self, weapon):
+            self.weapon = weapon
+            return self
+
+        def set_armor(self, armor):
+            self.armor = armor
+            return self
+
         def set_gold(self, gold):
             self.gold = gold
+            return self
+
+        def set_experience(self, experience):
+            self.experience = experience
+            return self
+
+        def set_inventory(self, inventory):
+            self.inventory = list(inventory)
+            return self
+
+        def set_achievements(self, achievements):
+            self.achievements = list(achievements)
             return self
 
         def build(self):
@@ -104,12 +146,33 @@ class Hero:
     def roll_damage(self):
         return self._weapon.roll_damage() + (self._level - 1) * 3
 
+    
+    def _build_defense(self):
+        armor = ArmorHandler(self._armor.defense)
+
+        if self._hero_class == HeroClass.MAGE:
+            armor.set_next(BarrierHandler(30))
+
+            if self._level >= 3:
+                evasion = EvasionHandler(0.10)
+                evasion.set_next(armor)
+                return evasion
+
+        elif self._hero_class == HeroClass.WARRIOR:
+            if self._level >= 3:
+                armor.set_next(BarrierHandler(20))
+
+        return armor
+
+
+    
     def receive_hit(self, damage):
-        actual_damage = max(
-            1, round(damage * (1 - self._armor.defense))
-        )
-        self._health = max(0, self._health - actual_damage)
-        return actual_damage
+        hit = Damage(damage)
+        self._defense_chain.handle(hit)
+
+        self._health = max(0, self._health - hit.amount)
+        return hit.amount
+
 
     def is_alive(self):
         return self._health > 0
@@ -121,6 +184,7 @@ class Hero:
 
     def restore_health(self):
         self._health = self._max_health
+        self._defense_chain = self._build_defense()
 
     def add_gold(self, amount):
         self._gold = max(0, self._gold + amount)

@@ -1,3 +1,4 @@
+from .enemy.haunted_weapon import HauntedWeapon
 from .camp.merchant import Merchant
 from .world.locations import Forest, Crypt, DragonLair
 from .hero.hero import Hero
@@ -156,6 +157,22 @@ price = merchant.sell(hero, old_sword)
 
 print("Продано за:", price)
 print("Золото после продажи:", hero.gold)
+
+
+print("\n===== Adapter =====")
+
+sword = catalog.create("iron-sword")
+enemy = HauntedWeapon(sword)
+
+print("Исходный предмет:", sword.name)
+print("Новый враг:", enemy.name)
+print("Здоровье:", enemy.health)
+
+print("Урон:", enemy.roll_damage())
+
+enemy.receive_hit(10)
+print("Здоровье после удара:", enemy.health)
+
 
 
 
