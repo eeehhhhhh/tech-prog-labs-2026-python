@@ -1,3 +1,4 @@
+from ..core.game_errors import UnknownCodeError
 
 class Merchant:
     def __init__(self, catalog, assortment):
@@ -13,7 +14,7 @@ class Merchant:
 
     def buy(self, hero, code):
         if code not in self._assortment:
-            raise ValueError("Такого товара нет")
+            raise UnknownCodeError("Товар", code)
 
         item = self._catalog.create(code)
 

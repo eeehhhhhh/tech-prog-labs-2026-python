@@ -4,6 +4,7 @@ from ..defense.handlers import (
     BarrierHandler,
     EvasionHandler
 )
+from ..core.game_errors import InsufficientGoldError
 from ..item.sword import Sword
 from ..item.staff import Staff
 from ..item.armor import Armor
@@ -143,40 +144,46 @@ class Hero:
     def armor(self):
         return self._armor
 
-    def roll_damage(self):
-        return self._weapon.roll_damage() + (self._level - 1) * 3
+    @property
+    def level_damage_bonus(self):
+        return (self._level - 1) * 3
 
-    
+    @property
+    def experience_to_next_level(self):
+        return self._level * 100
+
+    def roll_damage(self):
+        return self._weapon.roll_damage() + self.level_damage_bonus
+
     def _build_defense(self):
         armor = ArmorHandler(self._armor.defense)
 
-        if self._hero_class == HeroClass.MAGE:
-            armor.set_next(BarrierHandler(30))
+        evasion_chance = self._hero_class.evasion(self._level)
+        barrier_strength = self._hero_class.barrier(self._level)
 
-            if self._level >= 3:
-                evasion = EvasionHandler(0.10)
-                evasion.set_next(armor)
-                return evasion
+        first = armor
 
-        elif self._hero_class == HeroClass.WARRIOR:
-            if self._level >= 3:
-                armor.set_next(BarrierHandler(20))
+        if evasion_chance > 0:
+            first = EvasionHandler(evasion_chance)
+            first.set_next(armor)
 
-        return armor
+        if barrier_strength > 0:
+            armor.set_next(BarrierHandler(barrier_strength))
 
+        return first
 
-    
-    def receive_hit(self, damage):
+    def receive_hit_details(self, damage):
         hit = Damage(damage)
         self._defense_chain.handle(hit)
 
         self._health = max(0, self._health - hit.amount)
-        return hit.amount
+        return hit
 
+    def receive_hit(self, damage):
+        return self.receive_hit_details(damage).amount
 
     def is_alive(self):
         return self._health > 0
-
 
     @property
     def experience(self):
@@ -193,15 +200,14 @@ class Hero:
         self._experience += amount
         levels_gained = 0
 
-        while self._experience >= self._level * 100:
-            self._experience -= self._level * 100
+        while self._experience >= self.experience_to_next_level:
+            self._experience -= self.experience_to_next_level
             self._level += 1
             self._max_health += 15
             levels_gained += 1
 
         return levels_gained
 
-    
     @property
     def inventory(self):
         return tuple(self._inventory)
@@ -226,6 +232,7 @@ class Hero:
         elif isinstance(item, Armor):
             old_item = self._armor
             self._armor = item
+            self._defense_chain = self._build_defense()
 
         else:
             raise ValueError("Этот предмет нельзя экипировать")
@@ -238,7 +245,7 @@ class Hero:
             raise ValueError("Сумма не может быть отрицательной")
 
         if amount > self._gold:
-            raise ValueError("Недостаточно золота")
+            raise InsufficientGoldError(amount, self._gold)
 
         self._gold -= amount
 

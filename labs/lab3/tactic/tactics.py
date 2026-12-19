@@ -1,4 +1,3 @@
-
 from abc import ABC, abstractmethod
 from enum import Enum
 
@@ -20,11 +19,19 @@ class Tactic(ABC):
 
 
 class BalancedTactic(Tactic):
+    code = "balanced"
+    display_name = "Сбалансированная"
+    description = "Обычные атаки"
+
     def choose_action(self, round_number, hero, enemy):
         return Action.ATTACK
 
 
 class AggressiveTactic(Tactic):
+    code = "aggressive"
+    display_name = "Агрессивная"
+    description = "Мощные удары против сильных противников"
+
     def choose_action(self, round_number, hero, enemy):
         if enemy.health > hero.health:
             return Action.POWER_STRIKE
@@ -32,6 +39,10 @@ class AggressiveTactic(Tactic):
 
 
 class CautiousTactic(Tactic):
+    code = "cautious"
+    display_name = "Осторожная"
+    description = "Защита при низком здоровье"
+
     def choose_action(self, round_number, hero, enemy):
         if hero.health < hero.max_health * 0.4 and round_number % 2 == 0:
             return Action.DEFEND
